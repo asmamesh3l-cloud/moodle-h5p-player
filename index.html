@@ -153,6 +153,7 @@
                 }
             ]);
             const [input, setInput] = useState('');
+            const [isThinking, setIsThinking] = useState(false);
             // تهيئة جميع الأقسام المنسدلة لتكون مفتوحة تلقائياً عند التشغيل الأول تسهيلاً للتصفح الفوري
             const [openCategories, setOpenCategories] = useState({
                 0: true,
@@ -174,7 +175,7 @@
 
             useEffect(() => {
                 scrollToBottom();
-            }, [messages]);
+            }, [messages, isThinking]);
 
             const showContent = (title, content) => {
                 setMessages(prev => [...prev, { role: 'user', content: title }, { role: 'assistant', content: content }]);
@@ -194,84 +195,135 @@
                 setOpenCategories(updatedState);
             };
 
-            // دالة البحث الذكي المطورة القائمة على تفكيك الجمل واحتساب الأوزان
-            const handleSearch = () => {
+            // دالة استدعاء الذكاء الاصطناعي مع التكرار والأس الأسي عند الفشل
+            const callGeminiWithRetry = async (query, systemPrompt, retries = 5, delay = 1000) => {
+                const apiKey = ""; // سيتم تزويد المفتاح تلقائياً من بيئة التشغيل الفورية
+                const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-09-2025:generateContent?key=${apiKey}`;
+                
+                const payload = {
+                    contents: [{ parts: [{ text: query }] }],
+                    systemInstruction: { parts: [{ text: systemPrompt }] }
+                };
+
+                for (let i = 0; i < retries; i++) {
+                    try {
+                        const response = await fetch(url, {
+                            method: 'POST',
+                            headers: { 'Content-Type': 'application/json' },
+                            body: JSON.stringify(payload)
+                        });
+                        if (response.ok) {
+                            const data = await response.json();
+                            const answer = data.candidates?.[0]?.content?.parts?.[0]?.text;
+                            if (answer) return answer;
+                        }
+                    } catch (e) {
+                        // كتم الخطأ والمحاولة مجدداً تماشياً مع التعليمات
+                    }
+                    await new Promise(resolve => setTimeout(resolve, delay * Math.pow(2, i)));
+                }
+                throw new Error("Failed to connect to AI");
+            };
+
+            // محرك البحث الذكي المدمج كلياً مع الذكاء الاصطناعي والبديل السكوني
+            const handleSearch = async () => {
                 const query = input.trim();
                 if (!query) return;
 
-                // قائمة الكلمات الزائدة المستبعدة للتركيز على الكلمات الجوهرية للبحث
-                const stopWords = [
-                    "ما", "هي", "هو", "كيف", "ماذا", "هل", "عن", "في", "من", "على", 
-                    "إلى", "الى", "أنا", "انا", "اريد", "أريد", "التي", "الذي", "البحث", 
-                    "الرجاء", "توضيح", "شرح", "ماهي", "ماهو", "معنى", "تعريف", "بخصوص", 
-                    "مع", "لكي", "استفسار", "الاستفسار", "عنها", "فيها", "هنا", "منها", "ابي", "ابغى"
-                ];
-
-                const normalizedQuery = normalizeArabic(query);
-                
-                // تفكيك المدخلات إلى كلمات منفردة وتصفيتها
-                const queryWords = normalizedQuery
-                    .split(/[\s,.\-؛:?؟!]+/)
-                    .filter(word => word.length > 1 && !stopWords.includes(word));
-
-                const scoredResults = [];
-
-                // البحث داخل المواد والأقسام الأكاديمية مع استبعاد قسم "تعريفات وأحكام عامة" (المقدمة)
-                PNU_DATA.forEach(cat => {
-                    if (cat.category === "تعريفات وأحكام عامة") return; // تخطي قسم المقدمة / التعريفات عند إجراء عملية البحث
-
-                    cat.items.forEach(item => {
-                        const normalizedTitle = normalizeArabic(item.title);
-                        const normalizedContent = normalizeArabic(item.content);
-                        let score = 0;
-                        let matchesCount = 0;
-
-                        if (queryWords.length > 0) {
-                            // فحص درجة تطابق الكلمات المفتاحية واحتساب النقاط
-                            queryWords.forEach(word => {
-                                let matchFound = false;
-                                if (normalizedTitle.includes(word)) {
-                                    score += 15; // وزن أعلى للمطابقة في العنوان
-                                    matchFound = true;
-                                }
-                                if (normalizedContent.includes(word)) {
-                                    score += 5;  // وزن إضافي للمطابقة في المحتوى
-                                    matchFound = true;
-                                }
-                                if (matchFound) {
-                                    matchesCount++;
-                                }
-                            });
-
-                            if (score > 0) {
-                                scoredResults.push({
-                                    ...item,
-                                    score: score,
-                                    matchesCount: matchesCount
-                                });
-                            }
-                        } else {
-                            // في حال كانت الجملة مكونة فقط من كلمات مستبعدة، نقوم ببحث حرفي بسيط كخيار احتياطي
-                            if (normalizedTitle.includes(normalizedQuery) || normalizedContent.includes(normalizedQuery)) {
-                                scoredResults.push({ ...item, score: 1, matchesCount: 1 });
-                            }
-                        }
-                    });
-                });
-
-                if (scoredResults.length > 0) {
-                    // ترتيب النتائج بالتنازلي حسب الأعلى نقاطاً (الأكثر صلة)
-                    scoredResults.sort((a, b) => b.score - a.score);
-                }
-
-                setMessages(prev => [...prev, 
-                    { role: 'user', content: `البحث عن: ${query}` }, 
-                    { role: 'assistant', content: scoredResults.length > 0 
-                        ? `نتائج البحث لـ "${query}":\n\n` + scoredResults.map(r => `📌 **${r.title}**\n${r.content}`).join('\n\n---\n\n')
-                        : `نعتذر، لم نجد نتائج مطابقة للكلمة أو الجملة "${query}" في مواد اللائحة الدراسات العليا المحدثة (تم البحث في المواد الفعّالية واستثناء قسم التعريفات والمقدمة).\n\n💡 نصيحة: جربي البحث بكلمات مستقلة مثل "تأجيل"، "قبول"، "ماجستير"، "شروط".`
-                    }
-                ]);
+                // تحديث واجهة المستخدم فوراً بسؤال الباحثة
+                setMessages(prev => [...prev, { role: 'user', content: query }]);
                 setInput('');
+                setIsThinking(true);
+
+                // بناء توجيهات النظام الخاصة بملف الإكسل والـ CSV المرفق
+                const systemPrompt = `أنت مساعد أكاديمي ذكي فائق الدقة والموثوقية لعمادة الدراسات العليا في جامعة الأميرة نورة بنت عبد الرحمن.
+مهمتك الأساسية هي الإجابة عن استفسارات الطالبات والباحثات بناءً على البيانات الرسمية للائحة وقواعدها التنفيذية المتاحة لديك في السياق أدناه فقط والمستخرجة من ملف الإكسل (CSV).
+
+إليك قواعد البيانات الرسمية المأخوذة من ملف الإكسل (اللائحة وقواعدها التنفيذية لجامعة الأميرة نورة):
+${JSON.stringify(PNU_DATA, null, 2)}
+
+قوانين الإجابة الصارمة:
+1. أجب بدقة وأمانة وموثوقية تامة مستنداً فقط إلى المواد المذكورة أعلاه.
+2. استبعد كلياً "التعريفات والأهداف العامة" (المقدمة) من نتائج البحث المباشرة إلا إذا كان السؤال تعريفياً بحتاً.
+3. اذكر رقم المادة دائماً في الإجابة (مثال: "بناءً على المادة 22 الخاصة بتأجيل الدراسة...").
+4. تذكر دائماً التعديل المعتمد لـ (المادة 22) وهو: "يجوز للطالب تأجيل دراسته بموافقة مجلس القسم بما لا يتجاوز فصلين دراسيين متتاليين أو أربعة فصول غير متتالية".
+5. تذكر المادة 23 الخاصة بالاعتذار عن فصل دراسي.
+6. إذا لم تجد الإجابة متضمنة في البيانات المذكورة أعلاه، قل بلطف أن هذه النقطة غير مغطاة في اللائحة السريعة المتاحة حالياً، وانصحها بالتواصل مع عمادة الدراسات العليا بالجامعة للاستفسار الرسمي.
+7. حافظ على أسلوب ودود، ترحيبي، مهني، ومناسب للبيئة الأكاديمية لجامعة الأميرة نورة.
+8. اكتب الإجابة باللغة العربية الفصحى الواضحة والمنسقة باستخدام نقاط وعلامات ترقيم مريحة للقراءة وبدون أي رموز برمجية.`;
+
+                try {
+                    // استدعاء الذكاء الاصطناعي
+                    const aiResponse = await callGeminiWithRetry(query, systemPrompt);
+                    setMessages(prev => [...prev, { role: 'assistant', content: aiResponse }]);
+                } catch (error) {
+                    // تفعيل الخيار الاحتياطي الفوري (Fallback) في حال فشل الذكاء الاصطناعي
+                    const stopWords = [
+                        "ما", "هي", "هو", "كيف", "ماذا", "هل", "عن", "في", "من", "على", 
+                        "إلى", "الى", "أنا", "انا", "اريد", "أريد", "التي", "الذي", "البحث", 
+                        "الرجاء", "توضيح", "شرح", "ماهي", "ماهو", "معنى", "تعريف", "بخصوص", 
+                        "مع", "لكي", "استفسار", "الاستفسار", "عنها", "فيها", "هنا", "منها", "ابي", "ابغى"
+                    ];
+
+                    const normalizedQuery = normalizeArabic(query);
+                    const queryWords = normalizedQuery
+                        .split(/[\s,.\-؛:?؟!]+/)
+                        .filter(word => word.length > 1 && !stopWords.includes(word));
+
+                    const scoredResults = [];
+
+                    PNU_DATA.forEach(cat => {
+                        if (cat.category === "تعريفات وأحكام عامة") return; // تخطي قسم المقدمة
+
+                        cat.items.forEach(item => {
+                            const normalizedTitle = normalizeArabic(item.title);
+                            const normalizedContent = normalizeArabic(item.content);
+                            let score = 0;
+                            let matchesCount = 0;
+
+                            if (queryWords.length > 0) {
+                                queryWords.forEach(word => {
+                                    let matchFound = false;
+                                    if (normalizedTitle.includes(word)) {
+                                        score += 15;
+                                        matchFound = true;
+                                    }
+                                    if (normalizedContent.includes(word)) {
+                                        score += 5;
+                                        matchFound = true;
+                                    }
+                                    if (matchFound) {
+                                        matchesCount++;
+                                    }
+                                });
+
+                                if (score > 0) {
+                                    scoredResults.push({
+                                        ...item,
+                                        score: score,
+                                        matchesCount: matchesCount
+                                    });
+                                }
+                            } else {
+                                if (normalizedTitle.includes(normalizedQuery) || normalizedContent.includes(normalizedQuery)) {
+                                    scoredResults.push({ ...item, score: 1, matchesCount: 1 });
+                                }
+                            }
+                        });
+                    });
+
+                    if (scoredResults.length > 0) {
+                        scoredResults.sort((a, b) => b.score - a.score);
+                    }
+
+                    const fallbackContent = scoredResults.length > 0 
+                        ? `[تمت الإجابة تلقائياً عبر محرك البحث المدمج بملف الإكسل]:\n\n` + scoredResults.map(r => `📌 **${r.title}**\n${r.content}`).join('\n\n---\n\n')
+                        : `نعتذر، لم نجد نتائج مطابقة للكلمة أو الجملة "${query}" في مواد اللائحة المحدثة (تم استثناء المقدمة والبحث في المواد الفعّالة).\n\n💡 نصيحة: جربي البحث بكلمات مستقلة مثل "تأجيل"، "قبول"، "ماجستير".`;
+
+                    setMessages(prev => [...prev, { role: 'assistant', content: fallbackContent }]);
+                } finally {
+                    setIsThinking(false);
+                }
             };
 
             // مكون القائمة الجانبية المشترك لإعادة استخدامه في المتجاوب
@@ -304,11 +356,7 @@
                         </div>
                     </div>
 
-                    {/* تعديل هام ومميز هنا:
-                        لوضع السكرول بار على يمين القائمة في نظام الصفحات العربية (RTL):
-                        1. نقوم بجعل حاوية التصفح ذات اتجاه يسار إلى يمين (direction: 'ltr') ليرسم المتصفح شريط التمرير على اليمين.
-                        2. نجعل الحاوية الداخلية ذات اتجاه يمين إلى يسار (direction: 'rtl') لتعود النصوص والعناصر للمحاذاة العربية الطبيعية.
-                    */}
+                    {/* وضع السكرول بار على يمين القائمة في نظام الصفحات العربية (RTL) */}
                     <nav 
                         className="flex-1 overflow-y-auto py-4 pl-4 pr-1" 
                         style={{ direction: 'ltr' }}
@@ -385,7 +433,7 @@
                                     <Icons.Menu />
                                 </button>
                                 <div>
-                                    <h2 className="font-black text-[#006747]">مساعد الدراسات العليا الرقمي</h2>
+                                    <h2 className="font-black text-[#006747]">مساعد الدراسات العليا الرقمي (ذكاء اصطناعي مدمج)</h2>
                                     <p className="text-[9px] text-emerald-600/50 font-bold uppercase tracking-tighter">عمادة الدراسات العليا - جامعة نورة</p>
                                 </div>
                             </div>
@@ -397,12 +445,26 @@
                                 <div key={index} className={`flex ${msg.role === 'user' ? 'justify-start' : 'justify-end'} animate-msg`}>
                                     <div className={`max-w-[85%] md:max-w-[80%] rounded-[2rem] p-6 shadow-sm ${msg.role === 'user' ? 'bg-white border border-emerald-50' : 'chat-bubble-ai text-slate-800'}`}>
                                         <div className="text-[10px] font-black mb-1 opacity-30 uppercase tracking-widest border-b border-emerald-50 pb-1 mb-2">
-                                            {msg.role === 'assistant' ? 'نص اللائحة التنفيذية' : 'استفسار الباحثة'}
+                                            {msg.role === 'assistant' ? 'إجابة الذكاء الاصطناعي الأكاديمي' : 'استفسار الباحثة'}
                                         </div>
                                         <div className="text-sm md:text-base leading-[1.8] font-medium whitespace-pre-wrap">{msg.content}</div>
                                     </div>
                                 </div>
                             ))}
+                            
+                            {/* مؤشر "جاري التفكير وصياغة الإجابة" من اللائحة */}
+                            {isThinking && (
+                                <div className="flex justify-end animate-msg">
+                                    <div className="chat-bubble-ai max-w-[85%] md:max-w-[80%] rounded-[2rem] p-6 shadow-sm text-slate-800 bg-white">
+                                        <div className="flex items-center gap-2">
+                                            <span className="w-2 h-2 bg-[#006747] rounded-full animate-bounce" style={{ animationDelay: '0ms' }}></span>
+                                            <span className="w-2 h-2 bg-[#006747] rounded-full animate-bounce" style={{ animationDelay: '150ms' }}></span>
+                                            <span className="w-2 h-2 bg-[#006747] rounded-full animate-bounce" style={{ animationDelay: '300ms' }}></span>
+                                            <span className="text-xs text-[#006747] font-bold">الذكاء الاصطناعي يقرأ بنود الإكسل ويصيغ الإجابة...</span>
+                                        </div>
+                                    </div>
+                                </div>
+                            )}
                             <div ref={messagesEndRef} />
                         </div>
 
@@ -414,7 +476,7 @@
                                     value={input} 
                                     onChange={(e) => setInput(e.target.value)} 
                                     onKeyPress={(e) => e.key === 'Enter' && handleSearch()} 
-                                    placeholder="اكتبي كلمة، عبارة، أو جملة كاملة للبحث الذكي في المواد الأكاديمية..." 
+                                    placeholder="اكتبي سؤالاً كاملاً للذكاء الاصطناعي ليرد عليكِ فوراً من اللائحة..." 
                                     className="w-full py-5 pr-5 pl-14 rounded-full border-2 border-emerald-50 bg-[#fcfdfc] focus:border-[#006747] outline-none font-bold shadow-inner text-sm md:text-base min-h-[44px]" 
                                 />
                                 <button 
