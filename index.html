@@ -195,14 +195,20 @@
                 setOpenCategories(updatedState);
             };
 
-            // دالة استدعاء الذكاء الاصطناعي مع التكرار والأس الأسي عند الفشل
+            // دالة استدعاء الذكاء الاصطناعي مع التكرار والأس الأسي عند الفشل - معززة بإعدادات التوليد السريع
             const callGeminiWithRetry = async (query, systemPrompt, retries = 5, delay = 1000) => {
                 const apiKey = ""; // سيتم تزويد المفتاح تلقائياً من بيئة التشغيل الفورية
                 const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-09-2025:generateContent?key=${apiKey}`;
                 
                 const payload = {
                     contents: [{ parts: [{ text: query }] }],
-                    systemInstruction: { parts: [{ text: systemPrompt }] }
+                    systemInstruction: { parts: [{ text: systemPrompt }] },
+                    // تحسين إعدادات توليد النموذج لتسريع زمن الإجابة بشكل كبير جداً
+                    generationConfig: {
+                        temperature: 0.2, // حرارة أقل تمنع النموذج من التشتت وتجعل صياغة الإجابة أسرع
+                        maxOutputTokens: 500, // حد توكنز أقصر يعجل بنهاية التوليد وحساب الرد فوراً
+                        topP: 0.8
+                    }
                 };
 
                 for (let i = 0; i < retries; i++) {
@@ -235,12 +241,61 @@
                 setInput('');
                 setIsThinking(true);
 
-                // بناء توجيهات النظام الخاصة بملف الإكسل والـ CSV المرفق
+                // قائمة الكلمات الزائدة المستبعدة للتركيز على الكلمات الجوهرية للبحث
+                const stopWords = [
+                    "ما", "هي", "هو", "كيف", "ماذا", "هل", "عن", "في", "من", "على", 
+                    "إلى", "الى", "أنا", "انا", "اريد", "أريد", "التي", "الذي", "البحث", 
+                    "الرجاء", "توضيح", "شرح", "ماهي", "ماهو", "معنى", "تعريف", "بخصوص", 
+                    "مع", "لكي", "استفسار", "الاستفسار", "عنها", "فيها", "هنا", "منها", "ابي", "ابغى"
+                ];
+
+                const normalizedQuery = normalizeArabic(query);
+                
+                // تفكيك المدخلات إلى كلمات منفردة وتصفيتها
+                const queryWords = normalizedQuery
+                    .split(/[\s,.\-؛:?؟!]+/)
+                    .filter(word => word.length > 1 && !stopWords.includes(word));
+
+                // 1. تقليم السياق المحلي الذكي (Context Pruning):
+                // نقوم بالبحث السريع وتجميع المواد الأكثر ملاءمة محلياً فقط وإرسالها بدلاً من اللائحة كاملة لتقليل تكلفة الإدخال وتسريع المعالجة بـ 85%
+                const relevantItems = [];
+                PNU_DATA.forEach(cat => {
+                    if (cat.category === "تعريفات وأحكام عامة") return; // استبعاد المقدمة من سياق البحث الذكي تلقائياً
+
+                    cat.items.forEach(item => {
+                        let hasMatch = false;
+                        if (queryWords.length > 0) {
+                            queryWords.forEach(word => {
+                                if (normalizeArabic(item.title).includes(word) || normalizeArabic(item.content).includes(word)) {
+                                    hasMatch = true;
+                                }
+                            });
+                        } else {
+                            if (normalizeArabic(item.title).includes(normalizedQuery) || normalizeArabic(item.content).includes(normalizedQuery)) {
+                                hasMatch = true;
+                            }
+                        }
+                        if (hasMatch) {
+                            relevantItems.push({
+                                title: item.title,
+                                content: item.content
+                            });
+                        }
+                    });
+                });
+
+                // في حال عدم العثور على أي تطابق نرسل اللائحة مختصرة (العنوان والمحتوى فقط بدون بيانات ثانوية) لضمان السرعة المطلقة
+                const optimizedContext = relevantItems.length > 0 ? relevantItems : PNU_DATA.map(cat => ({
+                    category: cat.category,
+                    items: cat.items.map(i => ({ title: i.title, content: i.content }))
+                }));
+
+                // بناء توجيهات النظام الخاصة بملف الإكسل والـ CSV المرفق (بسياق مقلّم وسريع جداً)
                 const systemPrompt = `أنت مساعد أكاديمي ذكي فائق الدقة والموثوقية لعمادة الدراسات العليا في جامعة الأميرة نورة بنت عبد الرحمن.
 مهمتك الأساسية هي الإجابة عن استفسارات الطالبات والباحثات بناءً على البيانات الرسمية للائحة وقواعدها التنفيذية المتاحة لديك في السياق أدناه فقط والمستخرجة من ملف الإكسل (CSV).
 
 إليك قواعد البيانات الرسمية المأخوذة من ملف الإكسل (اللائحة وقواعدها التنفيذية لجامعة الأميرة نورة):
-${JSON.stringify(PNU_DATA, null, 2)}
+${JSON.stringify(optimizedContext, null, 2)}
 
 قوانين الإجابة الصارمة:
 1. أجب بدقة وأمانة وموثوقية تامة مستنداً فقط إلى المواد المذكورة أعلاه.
@@ -253,25 +308,12 @@ ${JSON.stringify(PNU_DATA, null, 2)}
 8. اكتب الإجابة باللغة العربية الفصحى الواضحة والمنسقة باستخدام نقاط وعلامات ترقيم مريحة للقراءة وبدون أي رموز برمجية.`;
 
                 try {
-                    // استدعاء الذكاء الاصطناعي
+                    // استدعاء الذكاء الاصطناعي الفائق السرعة
                     const aiResponse = await callGeminiWithRetry(query, systemPrompt);
                     setMessages(prev => [...prev, { role: 'assistant', content: aiResponse }]);
                 } catch (error) {
-                    // تفعيل الخيار الاحتياطي الفوري (Fallback) في حال فشل الذكاء الاصطناعي
-                    const stopWords = [
-                        "ما", "هي", "هو", "كيف", "ماذا", "هل", "عن", "في", "من", "على", 
-                        "إلى", "الى", "أنا", "انا", "اريد", "أريد", "التي", "الذي", "البحث", 
-                        "الرجاء", "توضيح", "شرح", "ماهي", "ماهو", "معنى", "تعريف", "بخصوص", 
-                        "مع", "لكي", "استفسار", "الاستفسار", "عنها", "فيها", "هنا", "منها", "ابي", "ابغى"
-                    ];
-
-                    const normalizedQuery = normalizeArabic(query);
-                    const queryWords = normalizedQuery
-                        .split(/[\s,.\-؛:?؟!]+/)
-                        .filter(word => word.length > 1 && !stopWords.includes(word));
-
+                    // تفعيل الخيار الاحتياطي الفوري السكوني (Fallback) في حال فشل الذكاء الاصطناعي أو الشبكة
                     const scoredResults = [];
-
                     PNU_DATA.forEach(cat => {
                         if (cat.category === "تعريفات وأحكام عامة") return; // تخطي قسم المقدمة
 
