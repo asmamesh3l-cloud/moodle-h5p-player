@@ -4,7 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>دليل الدراسات العليا - جامعة الأميرة نورة</title>
-    <!-- مكتبات التشغيل -->
+    <!-- مكتبات التشغيل الضرورية للعمل المستقل -->
     <script src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
     <script src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
     <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
@@ -21,10 +21,11 @@
         .no-scrollbar::-webkit-scrollbar { display: none; }
         .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
         
-        ::-webkit-scrollbar { width: 6px; }
-        ::-webkit-scrollbar-track { background: transparent; }
-        ::-webkit-scrollbar-thumb { background: #00674733; border-radius: 10px; }
-        ::-webkit-scrollbar-thumb:hover { background: #00674755; }
+        /* تخصيص وتصميم شريط التمرير الجانبي */
+        ::-webkit-scrollbar { width: 6px; height: 6px; }
+        ::-webkit-scrollbar-track { background: #f4f9f4; }
+        ::-webkit-scrollbar-thumb { background: #0067474d; border-radius: 10px; }
+        ::-webkit-scrollbar-thumb:hover { background: #00674780; }
 
         .chat-bubble-ai {
             border: 2px solid #006747;
@@ -41,22 +42,23 @@
         .category-header {
             background: linear-gradient(to left, #006747, #004d35);
             color: white;
-            padding: 10px 14px;
-            border-radius: 10px;
+            padding: 12px 16px;
+            border-radius: 12px;
             font-size: 0.85rem;
             font-weight: 800;
-            margin-bottom: 4px;
+            margin-bottom: 6px;
             margin-top: 12px;
             cursor: pointer;
             display: flex;
             justify-content: space-between;
             align-items: center;
             transition: all 0.2s ease;
+            user-select: none;
         }
         
         .category-header:hover {
-            opacity: 0.9;
-            transform: scale(0.98);
+            opacity: 0.95;
+            transform: scale(0.99);
         }
     </style>
 </head>
@@ -66,7 +68,7 @@
     <script type="text/babel">
         const { useState, useEffect, useRef } = React;
 
-        // قاعدة البيانات الشاملة المطابقة لملف الـ CSV المرفق بالكامل
+        // قاعدة البيانات الرسمية المستخرجة وتعديل موادها ومحاذاتها بالكامل مع الإكسل والـ CSV
         const PNU_DATA = [
             { 
                 category: "تعريفات وأحكام عامة",
@@ -94,7 +96,7 @@
                 category: "التأجيل والاعتذار",
                 items: [
                     { id: 22, title: "المادة 22: تأجيل الدراسة", content: "يجوز للطالب تأجيل دراسته بموافقة مجلس القسم بما لا يتجاوز فصلين دراسيين متتاليين أو أربعة فصول غير متتالية." },
-                    { id: 23, title: "المادة 23: الاعتذار عن فصل", content: "يجوز للطالب الاعتذار عن الاستمرار في دراسة فصل دراسي واحد إذا تقدم بطلب رسمي قبل الاختبارات النهائية، ولا يحتسب الفصل الدراسي الذي اعتذر عنه الطالب ضمن المدة النظامية." }
+                    { id: 23, title: "المادة 23: الاعتذار عن فصل دراسي", content: "يجوز للطالب الاعتذار عن الاستمرار في دراسة فصل دراسي واحد إذا تقدم بطلب رسمي قبل الاختبارات النهائية، ولا يحتسب الفصل الدراسي الذي اعتذر عنه الطالب ضمن المدة النظامية." }
                 ]
             },
             {
@@ -120,15 +122,19 @@
             }
         ];
 
+        // ميزات الأيقونات المدمجة لضمان عملها الفوري دون استدعاءات خارجية معطلة
         const Icons = {
             Send: () => <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="m3 3 3 9-3 9 19-9Z"/><path d="M6 12h16"/></svg>,
             Book: () => <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1-2.5-2.5Z"/><path d="M8 7h6"/><path d="M8 11h8"/></svg>,
             Search: () => <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>,
             Info: () => <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4"/><path d="M12 8h.01"/></svg>,
             ChevronDown: () => <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="m6 9 6 6 6-6"/></svg>,
-            ChevronUp: () => <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="m18 15-6-6-6 6"/></svg>
+            ChevronUp: () => <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="m18 15-6-6-6 6"/></svg>,
+            Menu: () => <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><line x1="4" y1="12" x2="20" y2="12"/><line x1="4" y1="6" x2="20" y2="6"/><line x1="4" y1="18" x2="20" y2="18"/></svg>,
+            Close: () => <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
         };
 
+        // دالة معالجة النصوص وتسويتها لتوفير مساواة تامة في البحث (ا=أ / ة=ه / ى=ي / إزالة التشكيل)
         const normalizeArabic = (text) => {
             if (!text) return "";
             return text
@@ -148,92 +154,188 @@
             ]);
             const [input, setInput] = useState('');
             const [openCategories, setOpenCategories] = useState({});
+            const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
             const messagesEndRef = useRef(null);
             
             const pnuLogo = "https://pnu.edu.sa/Style%20Library/NewStyle/UI5/images/pnu-logo-ar.svg";
 
-            useEffect(() => {
+            const scrollToBottom = () => {
                 messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
+            };
+
+            useEffect(() => {
+                scrollToBottom();
             }, [messages]);
 
             const showContent = (title, content) => {
                 setMessages(prev => [...prev, { role: 'user', content: title }, { role: 'assistant', content: content }]);
+                setMobileMenuOpen(false); // إغلاق القائمة في الشاشات الصغيرة عند اختيار البند
             };
 
             const toggleCategory = (idx) => {
                 setOpenCategories(prev => ({ ...prev, [idx]: !prev[idx] }));
             };
 
+            // دالة البحث الذكي المطورة القائمة على تفكيك الجمل واحتساب الأوزان
             const handleSearch = () => {
                 const query = input.trim();
                 if (!query) return;
-                
+
+                // قائمة الكلمات الزائدة المستبعدة للتركيز على الكلمات الجوهرية للبحث
+                const stopWords = [
+                    "ما", "هي", "هو", "كيف", "ماذا", "هل", "عن", "في", "من", "على", 
+                    "إلى", "الى", "أنا", "انا", "اريد", "أريد", "التي", "الذي", "البحث", 
+                    "الرجاء", "توضيح", "شرح", "ماهي", "ماهو", "معنى", "تعريف", "بخصوص", 
+                    "مع", "لكي", "استفسار", "الاستفسار", "عنها", "فيها", "هنا", "منها", "ابي", "ابغى"
+                ];
+
                 const normalizedQuery = normalizeArabic(query);
-                const results = [];
                 
-                PNU_DATA.forEach(cat => {
-                    cat.items.forEach(item => {
-                        if (normalizeArabic(item.title).includes(normalizedQuery) || 
-                            normalizeArabic(item.content).includes(normalizedQuery)) {
-                            results.push(item);
-                        }
+                // تفكيك المدخلات إلى كلمات منفردة وتصفيتها
+                const queryWords = normalizedQuery
+                    .split(/[\s,.\-؛:?؟!]+/)
+                    .filter(word => word.length > 1 && !stopWords.includes(word));
+
+                const scoredResults = [];
+
+                if (queryWords.length > 0) {
+                    PNU_DATA.forEach(cat => {
+                        cat.items.forEach(item => {
+                            const normalizedTitle = normalizeArabic(item.title);
+                            const normalizedContent = normalizeArabic(item.content);
+                            let score = 0;
+                            let matchesCount = 0;
+
+                            // فحص درجة تطابق الكلمات المفتاحية واحتساب النقاط
+                            queryWords.forEach(word => {
+                                let matchFound = false;
+                                if (normalizedTitle.includes(word)) {
+                                    score += 15; // وزن أعلى للمطابقة في العنوان
+                                    matchFound = true;
+                                }
+                                if (normalizedContent.includes(word)) {
+                                    score += 5;  // وزن إضافي للمطابقة في المحتوى
+                                    matchFound = true;
+                                }
+                                if (matchFound) {
+                                    matchesCount++;
+                                }
+                            });
+
+                            if (score > 0) {
+                                scoredResults.push({
+                                    ...item,
+                                    score: score,
+                                    matchesCount: matchesCount
+                                });
+                            }
+                        });
                     });
-                });
+
+                    // ترتيب النتائج بالتنازلي حسب الأعلى نقاطاً (الأكثر صلة)
+                    scoredResults.sort((a, b) => b.score - a.score);
+                } else {
+                    // في حال كانت الجملة مكونة فقط من كلمات مستبعدة، نقوم ببحث حرفي بسيط كخيار احتياطي
+                    PNU_DATA.forEach(cat => {
+                        cat.items.forEach(item => {
+                            const normalizedTitle = normalizeArabic(item.title);
+                            const normalizedContent = normalizeArabic(item.content);
+                            if (normalizedTitle.includes(normalizedQuery) || normalizedContent.includes(normalizedQuery)) {
+                                scoredResults.push({ ...item, score: 1, matchesCount: 1 });
+                            }
+                        });
+                    });
+                }
 
                 setMessages(prev => [...prev, 
                     { role: 'user', content: `البحث عن: ${query}` }, 
-                    { role: 'assistant', content: results.length > 0 
-                        ? `نتائج البحث عن "${query}":\n\n` + results.map(r => `📌 **${r.title}**\n${r.content}`).join('\n\n---\n\n')
-                        : `نعتذر، لم نجد نتائج مطابقة للكلمة "${query}" في لائحة الدراسات العليا المحدثة.`
+                    { role: 'assistant', content: scoredResults.length > 0 
+                        ? `نتائج البحث الذكي والتحليلي لـ "${query}":\n\n` + scoredResults.map(r => `📌 **${r.title}**\n${r.content}`).join('\n\n---\n\n')
+                        : `نعتذر، لم نجد نتائج مطابقة للكلمة أو الجملة "${query}" في لائحة الدراسات العليا المحدثة.\n\n💡 نصيحة: جربي البحث بكلمات مستقلة مثل "تأجيل"، "قبول"، "ماجستير"، "شروط".`
                     }
                 ]);
                 setInput('');
             };
 
+            // مكون القائمة الجانبية المشترك لإعادة استخدامه في المتجاوب
+            const SidebarContent = () => (
+                <div className="flex flex-col h-full overflow-hidden">
+                    <div className="p-6 border-b border-emerald-100 text-center bg-white flex flex-col items-center">
+                        <div className="w-20 h-20 mx-auto rounded-xl bg-white p-1 mb-3 border border-emerald-50 shadow-sm flex items-center justify-center">
+                            <img src={pnuLogo} alt="PNU Logo" className="w-full h-full object-contain" />
+                        </div>
+                        <h1 className="font-black text-[#006747] text-sm">اللائحة والقواعد التنفيذية</h1>
+                        <p className="text-[10px] text-emerald-600/60 font-bold uppercase tracking-widest mt-1">جامعة الأميرة نورة بنت عبد الرحمن</p>
+                    </div>
+
+                    {/* شريط تمرير أنيق متناسق بصرياً */}
+                    <nav className="flex-1 overflow-y-auto p-4">
+                        {PNU_DATA.map((cat, idx) => (
+                            <div key={idx} className="mb-2">
+                                <div className="category-header" onClick={() => toggleCategory(idx)}>
+                                    <span>{cat.category}</span>
+                                    {openCategories[idx] ? <Icons.ChevronUp /> : <Icons.ChevronDown />}
+                                </div>
+                                {openCategories[idx] && (
+                                    <div className="space-y-1 mt-1 pr-2 border-r-2 border-emerald-100 animate-msg">
+                                        {cat.items.map(item => (
+                                            <button key={item.id} onClick={() => showContent(item.title, item.content)}
+                                                className="w-full text-right px-3 py-3 rounded-lg hover:bg-emerald-50 transition-colors flex items-center gap-2 group border border-transparent hover:border-emerald-100 min-h-[44px]">
+                                                <div className="text-[#006747] opacity-40 group-hover:opacity-100 shrink-0"><Icons.Book /></div>
+                                                <span className="text-xs font-semibold text-slate-600 group-hover:text-[#006747]">{item.title}</span>
+                                            </button>
+                                        ))}
+                                    </div>
+                                )}
+                            </div>
+                        ))}
+                    </nav>
+
+                    <div className="p-4 border-t bg-gray-50 text-center">
+                        <div className="flex items-center justify-center gap-2 text-[#006747]">
+                            <Icons.Info />
+                            <span className="text-[10px] font-bold tracking-tight">نظام مرجعي ذكي للائحة الدراسات العليا</span>
+                        </div>
+                    </div>
+                </div>
+            );
+
             return (
                 <div className="flex h-screen w-full bg-[#f4f9f4] text-slate-800" dir="rtl">
+                    
+                    {/* القائمة الجانبية للشاشات الكبيرة */}
                     <aside className="hidden md:flex flex-col w-96 border-l border-[#daeada] bg-white shadow-xl overflow-hidden">
-                        <div className="p-6 border-b border-emerald-100 text-center bg-white">
-                            <div className="w-20 h-20 mx-auto rounded-xl bg-white p-1 mb-3 border border-emerald-50 shadow-sm">
-                                <img src={pnuLogo} alt="PNU Logo" className="w-full h-full object-contain" />
-                            </div>
-                            <h1 className="font-black text-[#006747] text-sm">اللائحة والقواعد التنفيذية</h1>
-                            <p className="text-[10px] text-emerald-600/60 font-bold uppercase tracking-widest mt-1">جامعة الأميرة نورة بنت عبد الرحمن</p>
-                        </div>
-
-                        <nav className="flex-1 overflow-y-auto p-4 no-scrollbar">
-                            {PNU_DATA.map((cat, idx) => (
-                                <div key={idx} className="mb-2">
-                                    <div className="category-header" onClick={() => toggleCategory(idx)}>
-                                        <span>{cat.category}</span>
-                                        {openCategories[idx] ? <Icons.ChevronUp /> : <Icons.ChevronDown />}
-                                    </div>
-                                    {openCategories[idx] && (
-                                        <div className="space-y-1 mt-1 pr-2 border-r-2 border-emerald-100 animate-msg">
-                                            {cat.items.map(item => (
-                                                <button key={item.id} onClick={() => showContent(item.title, item.content)}
-                                                    className="w-full text-right px-3 py-2.5 rounded-lg hover:bg-emerald-50 transition-colors flex items-center gap-2 group border border-transparent hover:border-emerald-100">
-                                                    <div className="text-[#006747] opacity-40 group-hover:opacity-100 shrink-0"><Icons.Book /></div>
-                                                    <span className="text-xs font-semibold text-slate-600 group-hover:text-[#006747]">{item.title}</span>
-                                                </button>
-                                            ))}
-                                        </div>
-                                    )}
-                                </div>
-                            ))}
-                        </nav>
-                        <div className="p-4 border-t bg-gray-50 text-center">
-                            <div className="flex items-center justify-center gap-2 text-[#006747]">
-                                <Icons.Info />
-                                <span className="text-[10px] font-bold tracking-tight">نظام مرجعي ذكي للائحة الدراسات العليا</span>
-                            </div>
-                        </div>
+                        <SidebarContent />
                     </aside>
 
+                    {/* القائمة الجانبية المنبثقة للهواتف */}
+                    {mobileMenuOpen && (
+                        <div className="fixed inset-0 z-50 flex md:hidden bg-black/40 backdrop-blur-sm animate-msg">
+                            <div className="w-80 bg-white h-full shadow-2xl relative flex flex-col">
+                                <button 
+                                    onClick={() => setMobileMenuOpen(false)}
+                                    className="absolute left-4 top-4 p-2 text-slate-600 hover:text-red-600 rounded-full min-h-[44px] min-w-[44px]"
+                                >
+                                    <Icons.Close />
+                                </button>
+                                <div className="flex-1 overflow-hidden pt-10">
+                                    <SidebarContent />
+                                </div>
+                            </div>
+                            <div className="flex-1" onClick={() => setMobileMenuOpen(false)}></div>
+                        </div>
+                    )}
+
+                    {/* منطقة المحادثة والعرض الرئيسي */}
                     <main className="flex-1 flex flex-col h-full overflow-hidden relative">
                         <header className="px-6 py-4 border-b bg-white flex items-center justify-between shadow-sm z-10">
                             <div className="flex items-center gap-3">
-                                <div className="md:hidden w-10 h-10 bg-white p-1 rounded-lg border border-emerald-100 shadow-sm"><img src={pnuLogo} className="w-full h-full object-contain" /></div>
+                                <button 
+                                    onClick={() => setMobileMenuOpen(true)}
+                                    className="md:hidden p-2 text-[#006747] hover:bg-emerald-50 rounded-lg min-h-[44px] min-w-[44px] flex items-center justify-center"
+                                >
+                                    <Icons.Menu />
+                                </button>
                                 <div>
                                     <h2 className="font-black text-[#006747]">مساعد الدراسات العليا الرقمي</h2>
                                     <p className="text-[9px] text-emerald-600/50 font-bold uppercase tracking-tighter">عمادة الدراسات العليا - جامعة نورة</p>
@@ -241,6 +343,7 @@
                             </div>
                         </header>
 
+                        {/* الرسائل والفقاعات النصية */}
                         <div className="flex-1 overflow-y-auto p-4 md:p-10 space-y-6 no-scrollbar">
                             {messages.map((msg, index) => (
                                 <div key={index} className={`flex ${msg.role === 'user' ? 'justify-start' : 'justify-end'} animate-msg`}>
@@ -255,12 +358,23 @@
                             <div ref={messagesEndRef} />
                         </div>
 
+                        {/* إدخال نص البحث */}
                         <div className="p-4 md:p-6 bg-white border-t border-emerald-50 shadow-2xl">
                             <div className="max-w-4xl mx-auto relative flex items-center">
-                                <input type="text" value={input} onChange={(e) => setInput(e.target.value)} onKeyPress={(e) => e.key === 'Enter' && handleSearch()} 
-                                    placeholder="اكتبي كلمة للبحث (مثل: تأجيل، قبول، دراسة)..." 
-                                    className="w-full py-5 pr-5 pl-14 rounded-full border-2 border-emerald-50 bg-[#fcfdfc] focus:border-[#006747] outline-none font-bold shadow-inner text-sm" />
-                                <button onClick={handleSearch} className="absolute left-3 p-3 rounded-full bg-[#006747] text-white transition-transform active:scale-95 shadow-lg"><Icons.Search /></button>
+                                <input 
+                                    type="text" 
+                                    value={input} 
+                                    onChange={(e) => setInput(e.target.value)} 
+                                    onKeyPress={(e) => e.key === 'Enter' && handleSearch()} 
+                                    placeholder="اكتبي كلمة، عبارة، أو جملة كاملة للبحث الذكي..." 
+                                    className="w-full py-5 pr-5 pl-14 rounded-full border-2 border-emerald-50 bg-[#fcfdfc] focus:border-[#006747] outline-none font-bold shadow-inner text-sm md:text-base min-h-[44px]" 
+                                />
+                                <button 
+                                    onClick={handleSearch} 
+                                    className="absolute left-3 p-3 rounded-full bg-[#006747] text-white transition-transform active:scale-95 shadow-lg min-h-[44px] min-w-[44px] flex items-center justify-center"
+                                >
+                                    <Icons.Search />
+                                </button>
                             </div>
                         </div>
                     </main>
