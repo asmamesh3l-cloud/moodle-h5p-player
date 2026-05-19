@@ -74,7 +74,7 @@
                 category: "تعريفات وأحكام عامة",
                 items: [
                     { id: 1, title: "المادة الأولى: التعريفات", content: "الدراسات العليا: مرحلة دراسية أعلى من مرحلة البكالوريوس كالدبلوم العالي، أو الماجستير، أو الدكتوراه.\n\nالتصنيف: التصنيف السعودي الموحد للمستويات والتخصصات التعليمية الصادر بقرار مجلس الوزراء." },
-                    { id: 2, title: "المادة الثانية: أهداف الدراسات العليا", content: "تتلخص أهداف الدراسات العليا في:\n1. العناية بالدراسات الإسلامية والعربية والتوسع في البحوث المتعلقة بها.\n2. المساهمة في إثراء المعرفة الإنسانية بكافة فروعها.\n3. تمكين الكفاءات العلمية والمهنية وتأهيلهم تأهيلاً عالياً.\n4. تشجيع البحث العلمي والابتكار." }
+                    { id: 2, title: "المادة الثانية: أهداف الدراسات العليا", content: "تتلخص أهداف الدراسات العليا في:\n1. العناية بالدراسات الإسلامية والعربية والتوسع in البحوث المتعلقة بها.\n2. المساهمة في إثراء المعرفة الإنسانية بكافة فروعها.\n3. تمكين الكفاءات العلمية والمهنية وتأهيلهم تأهيلاً عالياً.\n4. تشجيع البحث العلمي والابتكار." }
                 ]
             },
             {
@@ -216,14 +216,17 @@
 
                 const scoredResults = [];
 
-                if (queryWords.length > 0) {
-                    PNU_DATA.forEach(cat => {
-                        cat.items.forEach(item => {
-                            const normalizedTitle = normalizeArabic(item.title);
-                            const normalizedContent = normalizeArabic(item.content);
-                            let score = 0;
-                            let matchesCount = 0;
+                // تعديل هنا: البحث داخل المواد والأقسام الأكاديمية مع استبعاد قسم "تعريفات وأحكام عامة" (المقدمة)
+                PNU_DATA.forEach(cat => {
+                    if (cat.category === "تعريفات وأحكام عامة") return; // تخطي قسم المقدمة / التعريفات عند إجراء عملية البحث
 
+                    cat.items.forEach(item => {
+                        const normalizedTitle = normalizeArabic(item.title);
+                        const normalizedContent = normalizeArabic(item.content);
+                        let score = 0;
+                        let matchesCount = 0;
+
+                        if (queryWords.length > 0) {
                             // فحص درجة تطابق الكلمات المفتاحية واحتساب النقاط
                             queryWords.forEach(word => {
                                 let matchFound = false;
@@ -247,29 +250,25 @@
                                     matchesCount: matchesCount
                                 });
                             }
-                        });
-                    });
-
-                    // ترتيب النتائج بالتنازلي حسب الأعلى نقاطاً (الأكثر صلة)
-                    scoredResults.sort((a, b) => b.score - a.score);
-                } else {
-                    // في حال كانت الجملة مكونة فقط من كلمات مستبعدة، نقوم ببحث حرفي بسيط كخيار احتياطي
-                    PNU_DATA.forEach(cat => {
-                        cat.items.forEach(item => {
-                            const normalizedTitle = normalizeArabic(item.title);
-                            const normalizedContent = normalizeArabic(item.content);
+                        } else {
+                            // في حال كانت الجملة مكونة فقط من كلمات مستبعدة، نقوم ببحث حرفي بسيط كخيار احتياطي
                             if (normalizedTitle.includes(normalizedQuery) || normalizedContent.includes(normalizedQuery)) {
                                 scoredResults.push({ ...item, score: 1, matchesCount: 1 });
                             }
-                        });
+                        }
                     });
+                });
+
+                if (scoredResults.length > 0) {
+                    // ترتيب النتائج بالتنازلي حسب الأعلى نقاطاً (الأكثر صلة)
+                    scoredResults.sort((a, b) => b.score - a.score);
                 }
 
                 setMessages(prev => [...prev, 
                     { role: 'user', content: `البحث عن: ${query}` }, 
                     { role: 'assistant', content: scoredResults.length > 0 
-                        ? `نتائج البحث الذكي والتحليلي لـ "${query}":\n\n` + scoredResults.map(r => `📌 **${r.title}**\n${r.content}`).join('\n\n---\n\n')
-                        : `نعتذر، لم نجد نتائج مطابقة للكلمة أو الجملة "${query}" في لائحة الدراسات العليا المحدثة.\n\n💡 نصيحة: جربي البحث بكلمات مستقلة مثل "تأجيل"، "قبول"، "ماجستير"، "شروط".`
+                        ? `نتائج البحث لـ "${query}":\n\n` + scoredResults.map(r => `📌 **${r.title}**\n${r.content}`).join('\n\n---\n\n')
+                        : `نعتذر، لم نجد نتائج مطابقة للكلمة أو الجملة "${query}" في مواد اللائحة الدراسات العليا المحدثة (تم البحث في المواد الفعّالية واستثناء قسم التعريفات والمقدمة).\n\n💡 نصيحة: جربي البحث بكلمات مستقلة مثل "تأجيل"، "قبول"، "ماجستير"، "شروط".`
                     }
                 ]);
                 setInput('');
@@ -403,7 +402,7 @@
                                     value={input} 
                                     onChange={(e) => setInput(e.target.value)} 
                                     onKeyPress={(e) => e.key === 'Enter' && handleSearch()} 
-                                    placeholder="اكتبي كلمة، عبارة، أو جملة كاملة للبحث الذكي..." 
+                                    placeholder="اكتبي كلمة، عبارة، أو جملة كاملة للبحث الذكي في المواد الأكاديمية..." 
                                     className="w-full py-5 pr-5 pl-14 rounded-full border-2 border-emerald-50 bg-[#fcfdfc] focus:border-[#006747] outline-none font-bold shadow-inner text-sm md:text-base min-h-[44px]" 
                                 />
                                 <button 
